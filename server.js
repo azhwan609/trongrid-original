@@ -6,19 +6,19 @@ const { WebSocketServer } = require('ws');
 
 const app = express();
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws' });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 60 * 1024 * 1024 });
 const PORT = Number(process.env.PORT || 10000);
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@trongrid.local';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'change-me-now';
 const TOKEN_SECRET = process.env.TOKEN_SECRET || crypto.randomBytes(32).toString('hex');
-const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const MAX_MEDIA_BYTES = 45 * 1024 * 1024;
 const requestStore = new Map();
 const conversationStore = new Map();
 const sockets = new Set();
 const requestRate = new Map();
 
 app.use(cors({ origin: process.env.CORS_ORIGIN || '*', methods: ['GET', 'POST', 'OPTIONS'], allowedHeaders: ['Content-Type', 'Authorization'] }));
-app.use(express.json({ limit: '6mb' }));
+app.use(express.json({ limit: '60mb' }));
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'trongrid-realtime-chat', time: new Date().toISOString() }));
 
 function id(prefix) { return `${prefix}_${crypto.randomBytes(9).toString('hex')}`; }
@@ -35,7 +35,7 @@ function isAdmin(req) {
   const expected = Buffer.from(sign(body));
   return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
 }
-function safeText(value, max = 2000) { return String(value || '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim().slice(0, max); }
+function safeText(value, max = 12000) { return String(value || '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim().slice(0, max); }
 function broadcast(predicate, payload) {
   const encoded = JSON.stringify(payload);
   for (const client of sockets) if (predicate(client) && client.ws.readyState === 1) client.ws.send(encoded);
@@ -104,11 +104,11 @@ app.get('/api/conversations/:conversationId/messages', (req, res) => {
 });
 
 function addMessage(conversation, sender, text, imageData) {
-  const message = { id: id('msg'), sender, text: safeText(text, 4000), imageData: imageData || null, createdAt: now(), deliveredAt: now(), readAt: null };
+  const message = { id: id('msg'), conversationId: conversation.id, sender, text: safeText(text, 12000), imageData: imageData || null, createdAt: now(), deliveredAt: now(), readAt: null };
   if (!message.text && !message.imageData) throw new Error('Message is empty');
   if (message.imageData) {
-    if (!/^data:image\/(png|jpe?g|webp);base64,/i.test(message.imageData)) throw new Error('Only PNG, JPEG and WEBP images are allowed');
-    if (Buffer.byteLength(message.imageData, 'utf8') > MAX_IMAGE_BYTES * 1.4) throw new Error('Image is too large');
+    if (!/^data:(image\/(png|jpe?g|webp|gif)|video\/(mp4|webm|ogg));base64,/i.test(message.imageData)) throw new Error('Only common image and video files are allowed');
+    if (Buffer.byteLength(message.imageData, 'utf8') > MAX_MEDIA_BYTES * 1.4) throw new Error('Media is too large for this free runtime');
   }
   conversation.messages.push(message); conversation.lastMessageAt = message.createdAt;
   return message;

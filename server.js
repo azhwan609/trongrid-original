@@ -22,6 +22,7 @@ app.use(express.json({ limit: '60mb' }));
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'trongrid-realtime-chat', time: new Date().toISOString() }));
 
 function id(prefix) { return `${prefix}_${crypto.randomBytes(9).toString('hex')}`; }
+function shortAlias() { const letters='ABCDEFGHIJKLMNOPQRSTUVWXYZ'; let out=''; for(let i=0;i<4;i++) out+=letters[crypto.randomInt(letters.length)]; return out; }
 function now() { return new Date().toISOString(); }
 function sign(value) { return crypto.createHmac('sha256', TOKEN_SECRET).update(value).digest('hex'); }
 function makeAdminToken() { const body = `admin.${Date.now()}`; return `${body}.${sign(body)}`; }
@@ -60,7 +61,7 @@ app.post('/api/requests', (req, res) => {
   const last = requestRate.get(visitorId) || 0;
   if (Date.now() - last < 30000) return res.status(429).json({ error: 'Please wait before sending another request' });
   requestRate.set(visitorId, Date.now());
-  const request = { id: id('req'), visitorId, name, message, status: 'pending', createdAt: now(), reviewedAt: null, conversationId: null };
+  const request = { id: id('req'), visitorId, name, message, alias: shortAlias(), status: 'pending', createdAt: now(), reviewedAt: null, conversationId: null };
   requestStore.set(request.id, request);
   broadcast(c => c.role === 'admin', { type: 'request:new', request });
   res.status(201).json({ request });

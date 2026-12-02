@@ -19,6 +19,7 @@ const requestRate = new Map();
 
 app.use(cors({ origin: process.env.CORS_ORIGIN || '*', methods: ['GET', 'POST', 'OPTIONS'], allowedHeaders: ['Content-Type', 'Authorization'] }));
 app.use(express.json({ limit: '60mb' }));
+app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate'); res.set('Pragma', 'no-cache'); next(); });
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'trongrid-realtime-chat', time: new Date().toISOString() }));
 
 function id(prefix) { return `${prefix}_${crypto.randomBytes(9).toString('hex')}`; }
